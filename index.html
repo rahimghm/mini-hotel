@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mon Hostel — Gestion</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+  :root {
+    --bg:#0f1117; --surface:#181c27; --surface2:#1e2333;
+    --border:rgba(255,255,255,0.07); --border2:rgba(255,255,255,0.13);
+    --text:#e8eaf2; --muted:#7b82a0;
+    --accent:#4f9cf9; --accent-d:#2d6fd4;
+    --green:#22c55e; --green-bg:#0d2f1a;
+    --red:#ef4444; --red-bg:#2a0f0f;
+    --black-cell:#111318;
+    --radius:10px; --radius-lg:16px;
+    --font:'DM Sans',sans-serif; --mono:'DM Mono',monospace;
+  }
+  body { font-family:var(--font); background:var(--bg); color:var(--text); min-height:100vh; display:flex; flex-direction:column; }
+
+  /* ── HEADER ── */
+  header {
+    background:var(--surface); border-bottom:1px solid var(--border);
+    padding:0 1.5rem; height:60px; display:flex; align-items:center; justify-content:space-between;
+    position:sticky; top:0; z-index:50; gap:16px;
+  }
+  .logo { display:flex; align-items:center; gap:10px; font-size:15px; font-weight:600; letter-spacing:-.3px; flex-shrink:0; }
+  .logo-icon {
+    width:34px; height:34px; background:linear-gradient(135deg,var(--accent),var(--accent-d));
+    border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:17px;
+  }
+
+  /* status */
+  .sync-box {
+    display:flex; align-items:center; gap:8px;
+    padding:5px 14px; border-radius:8px;
+    background:var(--surface2); border:1px solid var(--border2);
+    font-size:12px; font-family:var(--mono); color:var(--muted);
+  }
+  .sync-dot { width:7px; height:7px; border-radius:50%; background:var(--muted); flex-shrink:0; transition:background .3s; }
+  .sync-dot.loading { background:var(--accent); animation:spin-dot 1s linear infinite; }
+  .sync-dot.saving  { background:var(--accent); animation:blink .6s infinite; }
+  .sync-dot.saved   { background:var(--green); }
+  .sync-dot.error   { background:var(--red); }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  @keyframes spin-dot { 0%{opacity:1} 50%{opacity:.2} 100%{opacity:1} }
+
+  nav { display:flex; gap:4px; flex-shrink:0; }
+  .tab {
+    padding:7px 16px; border-radius:8px; border:none; background:transparent;
+    color:var(--muted); cursor:pointer; font-family:var(--font); font-size:13px; font-weight:500; transition:all .15s;
+  }
+  .tab:hover { background:var(--surface2); color:var(--text); }
+  .tab.active { background:var(--accent); color:#fff; }
+
+  /* ── LOADING SCREEN ── */
+  .loading-screen {
+    position:fixed; inset:0; background:var(--bg); z-index:999;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px;
+    transition:opacity .4s;
+  }
+  .loading-screen.hidden { opacity:0; pointer-events:none; }
+  .spinner {
+    width:36px; height:36px; border-radius:50%;
+    border:3px solid var(--border2); border-top-color:var(--accent);
+    animation:spin .7s linear infinite;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  .loading-text { font-size:14px; color:var(--muted); }
+
+  /* ── MAIN ── */
+  main { flex:1; padding:2rem; max-width:1500px; margin:0 auto; width:100%; }
+  .page { display:none; }
+  .page.active { display:block; animation:fadeIn .2s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
+  h2 { font-size:18px; font-weight:600; margin-bottom:1.5rem; letter-spacing:-.4px; }
+  h2 span { color:var(--muted); font-weight:400; font-size:14px; margin-left:8px; }
+
+  /* ── FORM ── */
+  .form-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); padding:2rem; max-width:560px; }
+  .form-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+  .form-row.full { grid-template-columns:1fr; }
+  .form-group { display:flex; flex-direction:column; gap:6px; }
+  label { font-size:12px; font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+  input,select {
+    background:var(--surface2); border:1px solid var(--border2); border-radius:var(--radius);
+    padding:0 12px; height:40px; color:var(--text); font-family:var(--font); font-size:14px;
+    outline:none; transition:border-color .15s;
+  }
+  input:focus,select:focus { border-color:var(--accent); }
+  input::placeholder { color:var(--muted); }
+  select option { background:var(--surface2); }
+  .phone-wrap { position:relative; }
+  .phone-wrap input { padding-left:28px; width:100%; }
+  .phone-prefix { position:absolute; left:12px; top:50%; transform:translateY(-50%); font-size:13px; color:var(--muted); pointer-events:none; }
+  .date-range-wrap { display:flex; flex-direction:column; gap:6px; }
+  .date-range-row {
+    display:flex; align-items:center; gap:10px;
+    background:var(--surface2); border:1px solid var(--border2); border-radius:var(--radius); padding:0 12px; height:40px;
+  }
+  .date-range-row input { background:transparent; border:none; padding:0; height:100%; flex:1; color:var(--text); font-size:14px; }
+  .date-range-row input:focus { border:none; }
+  .date-sep { color:var(--muted); font-size:14px; flex-shrink:0; }
+  .btn-submit {
+    margin-top:1rem; width:100%; height:42px; background:var(--accent); color:#fff;
+    font-family:var(--font); font-size:14px; font-weight:600; border:none; border-radius:var(--radius);
+    cursor:pointer; transition:background .15s, transform .1s;
+  }
+  .btn-submit:hover { background:var(--accent-d); }
+  .btn-submit:active { transform:scale(.98); }
+  .btn-submit:disabled { opacity:.5; cursor:not-allowed; }
+
+  /* ── TOAST ── */
+  .toast {
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(60px);
+    background:var(--green); color:#fff; padding:11px 22px; border-radius:24px;
+    font-size:13px; font-weight:600; z-index:9999; opacity:0; transition:all .3s; pointer-events:none; white-space:nowrap;
+  }
+  .toast.err { background:var(--red); }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* ── TABLE ── */
+  .table-toolbar { display:flex; align-items:center; gap:12px; margin-bottom:1.2rem; flex-wrap:wrap; }
+  .month-nav { display:flex; align-items:center; gap:6px; }
+  .month-nav button {
+    width:30px; height:30px; border-radius:8px; background:var(--surface2); border:1px solid var(--border2);
+    color:var(--muted); cursor:pointer; font-size:16px; display:flex; align-items:center; justify-content:center; transition:all .15s;
+  }
+  .month-nav button:hover { background:var(--surface); color:var(--text); }
+  .month-label { font-size:13px; font-weight:600; color:var(--text); min-width:130px; text-align:center; font-family:var(--mono); }
+  .legend { display:flex; gap:14px; margin-left:auto; flex-wrap:wrap; }
+  .leg { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+  .leg-dot { width:12px; height:12px; border-radius:3px; }
+
+  .table-scroll { overflow-x:auto; border-radius:var(--radius-lg); border:1px solid var(--border); }
+  table { border-collapse:collapse; width:max-content; min-width:100%; }
+  thead th:first-child,tbody td:first-child { position:sticky; left:0; z-index:2; background:var(--surface); }
+  thead th {
+    background:var(--surface); font-size:11px; font-weight:500; color:var(--muted);
+    text-align:center; padding:8px 4px; border-bottom:1px solid var(--border); border-right:1px solid var(--border);
+    white-space:nowrap; font-family:var(--mono);
+  }
+  thead th:first-child { text-align:left; padding-left:16px; min-width:110px; font-size:12px; }
+  thead th.today-col { color:var(--accent); }
+  tbody tr { transition:background .1s; }
+  tbody tr:hover td:not(:first-child) { background:rgba(79,156,249,0.03); }
+  tbody td {
+    height:36px; width:38px; padding:0; text-align:center; vertical-align:middle; position:relative;
+    border-right:1px solid var(--border); border-bottom:1px solid var(--border);
+  }
+  tbody td:first-child {
+    text-align:left; padding-left:16px; font-size:13px; font-weight:600; color:var(--text);
+    white-space:nowrap; min-width:110px; border-right:1px solid var(--border2); font-family:var(--mono);
+  }
+  .cell {
+    display:inline-flex; align-items:center; justify-content:center;
+    width:28px; height:28px; border-radius:6px;
+    font-size:11px; font-family:var(--mono); font-weight:500; position:relative; z-index:1;
+  }
+  .cell-free      { background:var(--green-bg); color:var(--green); }
+  .cell-cancelled { background:var(--green-bg); color:var(--green); opacity:.5; }
+  .cell-occupied  { background:var(--black-cell); color:#666; cursor:pointer; transition:background .12s,color .12s; }
+  .cell-occupied:hover { background:#1d2130; color:#aaa; }
+  .cell-today { outline:2px solid var(--accent); outline-offset:1px; }
+
+  /* ── POPUP ── */
+  .popup-overlay {
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,0.65);
+    z-index:200; align-items:center; justify-content:center;
+  }
+  .popup-overlay.open { display:flex; }
+  .popup { background:var(--surface); border:1px solid var(--border2); border-radius:var(--radius-lg); width:340px; overflow:hidden; animation:popIn .17s ease; }
+  @keyframes popIn { from{opacity:0;transform:scale(.93)} to{opacity:1;transform:scale(1)} }
+  .popup-header { padding:16px 18px 14px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+  .popup-title { font-size:15px; font-weight:600; }
+  .popup-apt { font-size:12px; color:var(--muted); font-family:var(--mono); margin-top:2px; }
+  .popup-close {
+    width:28px; height:28px; border-radius:7px; background:var(--surface2); border:1px solid var(--border);
+    color:var(--muted); cursor:pointer; font-size:16px; display:flex; align-items:center; justify-content:center; transition:all .15s;
+  }
+  .popup-close:hover { background:var(--red-bg); color:var(--red); border-color:rgba(239,68,68,.3); }
+  .popup-body { padding:14px 18px; }
+  .info-row { display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); }
+  .info-row:last-child { border-bottom:none; }
+  .info-key { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; min-width:80px; padding-top:1px; }
+  .info-val { font-size:13px; font-weight:500; color:var(--text); font-family:var(--mono); }
+  .popup-actions { padding:0 18px 16px; display:flex; gap:8px; }
+  .btn-close-popup {
+    flex:1; height:36px; border-radius:8px; background:var(--surface2); border:1px solid var(--border2);
+    color:var(--muted); cursor:pointer; font-family:var(--font); font-size:13px; transition:background .15s;
+  }
+  .btn-close-popup:hover { background:var(--surface); color:var(--text); }
+  .btn-cancel-res {
+    flex:1; height:36px; border-radius:8px; background:var(--red-bg); border:1px solid rgba(239,68,68,.3);
+    color:var(--red); cursor:pointer; font-family:var(--font); font-size:13px; font-weight:600; transition:background .15s;
+  }
+  .btn-cancel-res:hover { background:rgba(239,68,68,.18); }
+
+  /* ── RES LIST ── */
+  .res-list-section { margin-top:2rem; }
+  .res-list-section h3 { font-size:14px; font-weight:600; margin-bottom:1rem; color:var(--muted); }
+  .res-row {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 14px; background:var(--surface2); border:1px solid var(--border);
+    border-radius:var(--radius); margin-bottom:8px;
+  }
+  .res-row:last-child { margin-bottom:0; }
+  .res-info { font-size:13px; line-height:1.7; }
+  .res-info strong { font-weight:600; }
+  .res-apt-label { font-size:11px; color:var(--muted); font-family:var(--mono); }
+  .btn-cancel {
+    padding:5px 12px; border-radius:7px; background:var(--red-bg); border:1px solid rgba(239,68,68,.3);
+    color:var(--red); font-size:12px; font-weight:600; cursor:pointer; font-family:var(--font); transition:background .15s; white-space:nowrap;
+  }
+  .btn-cancel:hover { background:rgba(239,68,68,.2); }
+  .empty { text-align:center; padding:3rem; color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+
+<!-- Ecran de chargement -->
+<div class="loading-screen" id="loading-screen">
+  <div class="spinner"></div>
+  <div class="loading-text">Chargement depuis data.xlsx…</div>
+</div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🏠</div>
+    Mon Hostel
+  </div>
+
+  <!-- Indicateur de synchronisation avec data.xlsx -->
+  <div class="sync-box">
+    <div class="sync-dot loading" id="sync-dot"></div>
+    <span id="sync-text">Connexion…</span>
+  </div>
+
+  <nav>
+    <button class="tab active" onclick="showPage('reserve',this)">Réserver</button>
+    <button class="tab"        onclick="showPage('tableau',this)">Tableau</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- PAGE 1 — FORMULAIRE -->
+  <div id="page-reserve" class="page active">
+    <h2>Nouvelle réservation <span>Les données sont sauvegardées dans data.xlsx</span></h2>
+    <div class="form-card">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Appartement</label>
+          <select id="f-apt">
+            <option value="">— choisir —</option>
+            <option>1</option><option>2</option><option>3</option><option>4</option>
+            <option>5</option><option>6</option><option>7</option><option>8</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Nom complet</label>
+          <input id="f-name" type="text" placeholder="Jean Dupont" />
+        </div>
+      </div>
+      <div class="form-row full">
+        <div class="form-group">
+          <label>Numéro de téléphone</label>
+          <div class="phone-wrap">
+            <span class="phone-prefix">+</span>
+            <input id="f-phone" type="tel" placeholder="33 6 12 34 56 78" />
+          </div>
+        </div>
+      </div>
+      <div class="form-row full">
+        <div class="date-range-wrap">
+          <label>Intervalle de réservation</label>
+          <div class="date-range-row">
+            <input id="f-from" type="date" />
+            <span class="date-sep">→</span>
+            <input id="f-to" type="date" />
+          </div>
+        </div>
+      </div>
+      <button class="btn-submit" id="btn-reserve" onclick="submitReservation()">Confirmer la réservation</button>
+    </div>
+  </div>
+
+  <!-- PAGE 2 — TABLEAU -->
+  <div id="page-tableau" class="page">
+    <h2>Tableau des disponibilités <span>Cliquez sur une case noire pour voir les infos client</span></h2>
+    <div class="table-toolbar">
+      <div class="month-nav">
+        <button onclick="changeMonth(-1)">&#8249;</button>
+        <div class="month-label" id="month-label"></div>
+        <button onclick="changeMonth(1)">&#8250;</button>
+      </div>
+      <div class="legend">
+        <div class="leg"><div class="leg-dot" style="background:var(--green)"></div>Disponible / Annulé</div>
+        <div class="leg"><div class="leg-dot" style="background:#222;border:1px solid #444"></div>Occupé (cliquable)</div>
+        <div class="leg"><div style="width:26px;height:12px;border-radius:3px;border:2px solid var(--accent);"></div>Cadre réservation</div>
+      </div>
+    </div>
+    <div class="table-scroll"><table id="cal-table"></table></div>
+    <div class="res-list-section">
+      <h3>Réservations actives</h3>
+      <div id="res-list"></div>
+    </div>
+  </div>
+
+</main>
+
+<!-- POPUP CLIENT -->
+<div class="popup-overlay" id="popup-overlay" onclick="overlayClick(event)">
+  <div class="popup">
+    <div class="popup-header">
+      <div>
+        <div class="popup-title" id="popup-name"></div>
+        <div class="popup-apt"   id="popup-apt"></div>
+      </div>
+      <button class="popup-close" onclick="closePopup()">&#x2715;</button>
+    </div>
+    <div class="popup-body" id="popup-body"></div>
+    <div class="popup-actions">
+      <button class="btn-close-popup" onclick="closePopup()">Fermer</button>
+      <button class="btn-cancel-res"  id="popup-cancel-btn">Annuler réservation</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════ */
+let reservations = [];
+let nextId       = 1;
+
+const FRAME_COLORS = ["#4f9cf9","#a78bfa","#f472b6","#34d399","#fbbf24","#fb923c","#60a5fa","#f87171","#2dd4bf","#e879f9"];
+function frameColor(id){ return FRAME_COLORS[(id-1) % FRAME_COLORS.length]; }
+
+const MONTHS = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const today  = new Date();
+let viewYear = today.getFullYear(), viewMonth = today.getMonth();
+
+/* ═══════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════ */
+function toStr(d){ return d.toISOString().slice(0,10); }
+function fmt(s){ if(!s)return""; const[y,m,d]=s.split("-"); return `${d}/${m}/${y}`; }
+function dim(y,m){ return new Date(y,m+1,0).getDate(); }
+function p2(n){ return String(n).padStart(2,"0"); }
+function dstr(y,m,d){ return `${y}-${p2(m+1)}-${p2(d)}`; }
+function nights(a,b){ return Math.round((new Date(b)-new Date(a))/86400000); }
+function resAt(apt,d){ return reservations.find(r=>r.apt===apt&&d>=r.from&&d<r.to)||null; }
+function lastDay(r){ return toStr(new Date(new Date(r.to).getTime()-86400000)); }
+
+/* ═══════════════════════════════════════════
+   SYNC STATUS
+═══════════════════════════════════════════ */
+function setSync(state, text){
+  document.getElementById("sync-dot").className  = "sync-dot " + state;
+  document.getElementById("sync-text").textContent = text;
+}
+
+/* ═══════════════════════════════════════════
+   API — LIRE depuis data.xlsx (via Python)
+═══════════════════════════════════════════ */
+async function loadData(){
+  try {
+    const res  = await fetch("/api/data");
+    const data = await res.json();
+    reservations = data.reservations || [];
+    nextId       = data.nextId       || 1;
+    setSync("saved", "data.xlsx — synchronisé ✓");
+  } catch(e){
+    setSync("error", "Erreur : serveur Python non démarré");
+    toast("Impossible de lire data.xlsx — lancez LANCER.bat", true);
+  }
+}
+
+/* ═══════════════════════════════════════════
+   API — ÉCRIRE dans data.xlsx (via Python)
+═══════════════════════════════════════════ */
+async function saveData(){
+  setSync("saving", "Sauvegarde dans data.xlsx…");
+  try {
+    const res = await fetch("/api/save", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ reservations, nextId })
+    });
+    if(!res.ok) throw new Error();
+    setSync("saved", "data.xlsx — synchronisé ✓");
+  } catch(e){
+    setSync("error", "Erreur sauvegarde !");
+    toast("Erreur lors de la sauvegarde dans data.xlsx", true);
+  }
+}
+
+/* ═══════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════ */
+(async function(){
+  document.getElementById("f-from").value = toStr(today);
+  document.getElementById("f-to").value   = toStr(new Date(today.getTime()+2*86400000));
+
+  await loadData();
+
+  const ls = document.getElementById("loading-screen");
+  ls.classList.add("hidden");
+  setTimeout(()=>ls.style.display="none", 400);
+})();
+
+/* ═══════════════════════════════════════════
+   NAV
+═══════════════════════════════════════════ */
+function showPage(name, btn){
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+  document.getElementById("page-"+name).classList.add("active");
+  btn.classList.add("active");
+  if(name==="tableau") renderTable();
+}
+
+/* ═══════════════════════════════════════════
+   FORMULAIRE
+═══════════════════════════════════════════ */
+async function submitReservation(){
+  const apt  = parseInt(document.getElementById("f-apt").value);
+  const name = document.getElementById("f-name").value.trim();
+  const phone= document.getElementById("f-phone").value.trim();
+  const from = document.getElementById("f-from").value;
+  const to   = document.getElementById("f-to").value;
+
+  if(!apt)       return toast("Choisissez un appartement", true);
+  if(!name)      return toast("Entrez le nom du client", true);
+  if(!phone)     return toast("Entrez le numéro de téléphone", true);
+  if(!from||!to) return toast("Sélectionnez l'intervalle de dates", true);
+  if(from>=to)   return toast("La date de départ doit être après l'arrivée", true);
+
+  const clash = reservations.find(r=>r.apt===apt&&!r.cancelled&&!(to<=r.from||from>=r.to));
+  if(clash) return toast(`Conflit avec la réservation de ${clash.name}`, true);
+
+  const btn = document.getElementById("btn-reserve");
+  btn.disabled = true; btn.textContent = "Sauvegarde…";
+
+  reservations.push({ id:nextId++, apt, name, phone, from, to, cancelled:false });
+  await saveData();
+  toast(`Appartement ${apt} réservé pour ${name} — sauvegardé dans data.xlsx`);
+
+  document.getElementById("f-apt").value   = "";
+  document.getElementById("f-name").value  = "";
+  document.getElementById("f-phone").value = "";
+  btn.disabled = false; btn.textContent = "Confirmer la réservation";
+}
+
+/* ═══════════════════════════════════════════
+   TABLE
+═══════════════════════════════════════════ */
+function changeMonth(dir){
+  viewMonth += dir;
+  if(viewMonth>11){viewMonth=0;viewYear++;}
+  if(viewMonth<0){viewMonth=11;viewYear--;}
+  renderTable();
+}
+
+function renderTable(){
+  document.getElementById("month-label").textContent = `${MONTHS[viewMonth]} ${viewYear}`;
+  const days = dim(viewYear, viewMonth);
+  const todayStr = toStr(today);
+
+  let h = "<thead><tr><th>Appartement</th>";
+  for(let d=1;d<=days;d++){
+    const s = dstr(viewYear,viewMonth,d);
+    h += `<th class="${s===todayStr?"today-col":""}">${p2(d)}</th>`;
+  }
+  h += "</tr></thead><tbody>";
+
+  for(let apt=1;apt<=8;apt++){
+    h += `<tr><td>Apt. ${apt}</td>`;
+    for(let d=1;d<=days;d++){
+      const s = dstr(viewYear,viewMonth,d);
+      const r = resAt(apt,s);
+      const isToday  = s===todayStr;
+      const todayCls = isToday?" cell-today":"";
+      let cellCls, tdStyle="", clickAttr="";
+
+      if(!r){
+        cellCls = "cell-free";
+        tdStyle = `style="border-right:1px solid rgba(255,255,255,0.07);border-bottom:1px solid rgba(255,255,255,0.07);"`;
+      } else if(r.cancelled){
+        cellCls = "cell-cancelled";
+        tdStyle = `style="border-right:1px solid rgba(255,255,255,0.07);border-bottom:1px solid rgba(255,255,255,0.07);"`;
+      } else {
+        cellCls   = "cell-occupied";
+        clickAttr = `onclick="openPopup(${r.id})"`;
+        const col = frameColor(r.id);
+        const isStart = s===r.from, isEnd = s===lastDay(r);
+        const bT = `border-top:2px solid ${col}`;
+        const bB = `border-bottom:2px solid ${col}`;
+        const bL = isStart ? `border-left:2px solid ${col}`  : `border-left:1px solid rgba(255,255,255,0.07)`;
+        const bR = isEnd   ? `border-right:2px solid ${col}` : `border-right:1px solid rgba(255,255,255,0.07)`;
+        tdStyle = `style="${bT};${bB};${bL};${bR};"`;
+      }
+      h += `<td ${tdStyle}><span class="cell ${cellCls}${todayCls}" ${clickAttr}>${p2(d)}</span></td>`;
+    }
+    h += "</tr>";
+  }
+  h += "</tbody>";
+  document.getElementById("cal-table").innerHTML = h;
+  renderResList();
+}
+
+/* ═══════════════════════════════════════════
+   POPUP
+═══════════════════════════════════════════ */
+function openPopup(resId){
+  const r = reservations.find(x=>x.id===resId);
+  if(!r) return;
+  document.getElementById("popup-name").textContent = r.name;
+  document.getElementById("popup-apt").textContent  = `Appartement ${r.apt}`;
+  document.getElementById("popup-body").innerHTML   = `
+    <div class="info-row"><div class="info-key">Nom</div><div class="info-val">${r.name}</div></div>
+    <div class="info-row"><div class="info-key">Téléphone</div><div class="info-val">+${r.phone}</div></div>
+    <div class="info-row"><div class="info-key">Arrivée</div><div class="info-val">${fmt(r.from)}</div></div>
+    <div class="info-row"><div class="info-key">Départ</div><div class="info-val">${fmt(r.to)}</div></div>
+    <div class="info-row"><div class="info-key">Durée</div><div class="info-val">${nights(r.from,r.to)} nuits</div></div>
+  `;
+  document.getElementById("popup-cancel-btn").onclick = ()=>cancelFromPopup(resId);
+  document.getElementById("popup-overlay").classList.add("open");
+}
+function overlayClick(e){ if(e.target===document.getElementById("popup-overlay")) closePopup(); }
+function closePopup(){ document.getElementById("popup-overlay").classList.remove("open"); }
+
+async function cancelFromPopup(resId){
+  const r = reservations.find(x=>x.id===resId);
+  if(!r) return;
+  if(!confirm(`Annuler la réservation de ${r.name} (Apt. ${r.apt}) ?`)) return;
+  r.cancelled = true;
+  closePopup();
+  await saveData();
+  toast(`Réservation de ${r.name} annulée — sauvegardé dans data.xlsx`);
+  renderTable();
+}
+
+/* ═══════════════════════════════════════════
+   RES LIST
+═══════════════════════════════════════════ */
+function renderResList(){
+  const active = reservations.filter(r=>!r.cancelled);
+  const div    = document.getElementById("res-list");
+  if(!active.length){ div.innerHTML='<div class="empty">Aucune réservation active.</div>'; return; }
+  div.innerHTML = active.sort((a,b)=>a.from.localeCompare(b.from)).map(r=>`
+    <div class="res-row">
+      <div>
+        <div class="res-apt-label">Apt. ${r.apt}</div>
+        <div class="res-info">
+          <strong>${r.name}</strong> &nbsp;·&nbsp; +${r.phone}<br>
+          ${fmt(r.from)} → ${fmt(r.to)}
+          &nbsp;<span style="color:var(--muted);font-size:12px">(${nights(r.from,r.to)} nuits)</span>
+        </div>
+      </div>
+      <button class="btn-cancel" onclick="cancelRes(${r.id})">Annuler</button>
+    </div>
+  `).join("");
+}
+
+async function cancelRes(id){
+  const r = reservations.find(x=>x.id===id);
+  if(!r) return;
+  if(!confirm(`Annuler la réservation de ${r.name} (Apt. ${r.apt}) ?`)) return;
+  r.cancelled = true;
+  await saveData();
+  toast(`Réservation de ${r.name} annulée — sauvegardé dans data.xlsx`);
+  renderTable();
+}
+
+/* ═══════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════ */
+function toast(msg,err=false){
+  const t=document.getElementById("toast");
+  t.textContent=msg; t.className="toast show"+(err?" err":"");
+  clearTimeout(t._t); t._t=setTimeout(()=>t.className="toast",3500);
+}
+</script>
+</body>
+</html>
